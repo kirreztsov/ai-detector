@@ -1,0 +1,16 @@
+# local environment, models and builds (big; models download from Hugging Face)
+.venv/
+models_dev/
+dist/
+app/build/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+
+# calibration datasets (third-party texts, not redistributed)
+calib_data/
+
+# internal design notes
+docs/
+.superpowers/

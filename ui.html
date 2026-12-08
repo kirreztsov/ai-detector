@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en" id="html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Detector</title>
+<style>
+:root{
+  --bg:#f6f5f2; --panel:#ffffff; --ink:#1c1b19; --muted:#6b675f; --line:#e3e0d9;
+  --accent:#2d5bd7; --ai:#e0482f; --ai-bg:#fbe3dd; --mix:#c98a0b; --mix-bg:#fbf0d4;
+  --ok:#2f8a57; --ok-bg:#e1f2e7; --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 16px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#141413; --panel:#1d1d1b; --ink:#eceae4; --muted:#9a968d; --line:#33322e;
+    --accent:#7b9cff; --ai:#ff7a5f; --ai-bg:#4a2219; --mix:#f0b739; --mix-bg:#43360f;
+    --ok:#5cc98a; --ok-bg:#183424; --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:-.01em}
+header .tag{font-size:12px;color:var(--muted)}
+#status{margin-left:auto;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mix)}
+.dot.ready{background:var(--ok)} .dot.err{background:var(--ai)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;padding:20px 24px;max-width:1400px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:1fr;padding:16px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.editor{display:flex;flex-direction:column;min-height:72vh}
+.toolbar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+button,.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 14px;border-radius:8px;cursor:pointer}
+button:hover,.btn:hover{border-color:var(--muted)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+.count{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+textarea,#report{flex:1;width:100%;border:0;outline:0;resize:none;padding:18px 20px;font:16px/1.7 Georgia,"Iowan Old Style",serif;background:transparent;color:var(--ink);white-space:pre-wrap;overflow:auto}
+#report{display:none}
+#report span.s{border-radius:3px;padding:1px 0;transition:background .1s}
+#report span.ai{background:var(--ai-bg);box-shadow:inset 0 -2px 0 var(--ai)}
+#report span.mixed{background:var(--mix-bg);box-shadow:inset 0 -2px 0 var(--mix)}
+#report span.s:hover{outline:1px solid var(--muted)}
+.drop{outline:2px dashed var(--accent);outline-offset:-8px}
+aside{display:flex;flex-direction:column;gap:16px}
+.score{padding:22px;text-align:center}
+.ring{position:relative;width:180px;height:180px;margin:4px auto 10px}
+.ring svg{transform:rotate(-90deg)}
+.ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .num b{font-size:44px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ring .num small{font-size:12px;color:var(--muted);margin-top:4px;max-width:120px}
+.verdict{font-weight:600;font-size:15px}
+.sub{font-size:13px;color:var(--muted)}
+.bars{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.bar{display:grid;grid-template-columns:110px 1fr 44px;gap:10px;align-items:center;font-size:13px}
+.bar .track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar .fill{height:100%;border-radius:4px;width:0;transition:width .5s}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.meta{padding:14px 18px;font-size:13px;color:var(--muted);display:grid;grid-template-columns:1fr auto;gap:4px 12px}
+.meta b{color:var(--ink);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);padding:0 18px 14px;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.progress{height:3px;background:var(--line);display:none}
+.progress div{height:100%;width:0;background:var(--accent);transition:width .2s}
+.note{font-size:12px;color:var(--muted);padding:14px 18px;line-height:1.5;border-top:1px solid var(--line)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:4px 8px;border-radius:6px;display:none;z-index:10;font-variant-numeric:tabular-nums}
+#report mark.ph,.ph-demo{background:none;color:inherit;text-decoration:underline wavy var(--accent);text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:help}
+.tips{padding:12px 18px 16px;display:flex;flex-direction:column;gap:12px}
+.tip-item{display:grid;grid-template-columns:10px 1fr;gap:4px 10px;font-size:13px;line-height:1.45}
+.tip-item i{width:8px;height:8px;border-radius:50%;margin-top:6px}
+.tip-item b{font-weight:600}
+.tip-item p{grid-column:2;margin:0;color:var(--muted)}
+.sev-high{background:var(--ai)} .sev-medium{background:var(--mix)} .sev-low{background:var(--muted)}
+.tips-empty{font-size:13px;color:var(--muted)}
+.langsw{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.langsw button{border:0;border-radius:0;padding:4px 10px;font-size:12px}
+.langsw button.on{background:var(--accent);color:#fff}
+.warn{font-size:12px;color:var(--mix);margin-top:8px}
+h2{margin:0;padding:14px 18px 0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title">AI Detector</h1><span class="tag" data-i18n="tagline">local · free · no limits</span>
+  <div id="status"><span class="dot" id="dot"></span><span id="stxt">…</span>
+    <div class="langsw" role="group" aria-label="Language"><button id="lEn" type="button">EN</button><button id="lRu" type="button">RU</button></div></div>
+</header>
+<main>
+  <section class="card editor" id="editorCard">
+    <div class="toolbar">
+      <button class="primary" id="go" disabled data-i18n="check">Check for AI</button>
+      <button id="edit" style="display:none" data-i18n="edit">Edit text</button>
+      <label class="btn"><span data-i18n="upload">Upload .docx / .pdf / .txt</span><input type="file" id="file" accept=".txt,.md,.docx,.pdf" hidden></label>
+      <button id="clear" data-i18n="clear">Clear</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="progress" id="prog"><div></div></div>
+    <textarea id="text" data-i18n-ph="placeholder"></textarea>
+    <div id="report"></div>
+  </section>
+
+  <aside>
+    <div class="card score">
+      <div class="ring">
+        <svg width="180" height="180" viewBox="0 0 180 180">
+          <circle cx="90" cy="90" r="78" fill="none" stroke="var(--line)" stroke-width="14"/>
+          <circle id="arc" cx="90" cy="90" r="78" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 490" opacity="0"/>
+        </svg>
+        <div class="num"><b id="pct">–</b><small data-i18n="ofText">of text looks AI-written</small></div>
+      </div>
+      <div class="verdict" id="verdict"></div>
+      <div class="sub" id="vsub"></div>
+      <div class="warn" id="warn" hidden></div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="breakdown">Breakdown</h2>
+      <div class="bars">
+        <div class="bar"><span data-i18n="aiGen">AI-generated</span><div class="track"><div class="fill" id="bAi" style="background:var(--ai)"></div></div><span id="nAi">–</span></div>
+        <div class="bar"><span data-i18n="mixedUnsure">Mixed / unsure</span><div class="track"><div class="fill" id="bMix" style="background:var(--mix)"></div></div><span id="nMix">–</span></div>
+        <div class="bar"><span data-i18n="human">Human</span><div class="track"><div class="fill" id="bHum" style="background:var(--ok)"></div></div><span id="nHum">–</span></div>
+      </div>
+      <div class="legend"><span><i style="background:var(--ai-bg);box-shadow:inset 0 -2px 0 var(--ai)"></i><span data-i18n="lgAi">AI</span></span><span><i style="background:var(--mix-bg);box-shadow:inset 0 -2px 0 var(--mix)"></i><span data-i18n="lgMixed">Mixed</span></span><span><u class="ph-demo" data-i18n="lgPhrase">stock phrase</u></span><span data-i18n="lgHover">Hover for details</span></div>
+    </div>
+
+    <div class="card" id="tipsCard" hidden>
+      <h2 data-i18n="tipsTitle">Make it sound more like you</h2>
+      <div class="tips" id="tips"></div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="details">Details</h2>
+      <div class="meta">
+        <span data-i18n="mLang">Text language</span><b id="mLang">–</b>
+        <span data-i18n="mDoc">Whole-document AI probability</span><b id="mDoc">–</b>
+        <span data-i18n="mClf">Classifier score</span><b id="mClf">–</b>
+        <span data-i18n="mBino">Binoculars score (lower = AI)</span><b id="mBino">–</b>
+        <span data-i18n="mWords">Words</span><b id="mWords">–</b>
+        <span data-i18n="mSent">Sentences</span><b id="mSent">–</b>
+        <span data-i18n="mTime">Time</span><b id="mTime">–</b>
+      </div>
+      <div class="note" data-i18n="note">Runs entirely on your computer. Scores are statistical estimates, not proof: plain, formal or heavily edited human writing can score high, and paraphrased AI text can score low. Short texts (under ~150 words) are least reliable.</div>
+    </div>
+  </aside>
+</main>
+<div id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const ta = $("text"), report = $("report"), go = $("go");
+let ready = false, failed = false, busy = false, lastStatus = null, last = null;
+
+// ---------------------------------------------------------------- interface language
+const I18N = {
+  en: {
+    title:"AI Detector", tagline:"local · free · no limits", check:"Check for AI", edit:"Edit text",
+    upload:"Upload .docx / .pdf / .txt", clear:"Clear",
+    placeholder:"Paste any amount of text here, or drop a file. No character limit. English and Russian.",
+    ofText:"of text looks AI-written", breakdown:"Breakdown", aiGen:"AI-generated", mixedUnsure:"Mixed / unsure",
+    human:"Human", lgAi:"AI", lgMixed:"Mixed", lgPhrase:"stock phrase", lgHover:"Hover for details",
+    tipsTitle:"Make it sound more like you", details:"Details", mLang:"Text language",
+    mDoc:"Whole-document AI probability", mClf:"Classifier score", mBino:"Binoculars score (lower = AI)",
+    mWords:"Words", mSent:"Sentences", mTime:"Time",
+    note:"Runs entirely on your computer. Scores are statistical estimates, not proof: plain, formal or heavily edited human writing can score high, and paraphrased AI text can score low. Short texts (under ~150 words) are least reliable.",
+    begin:"Paste text to begin", counts:(w,c)=>`${w} words · ${c} characters`,
+    connecting:"Connecting…", noServer:"Server not running",
+    relaunch:"The checker has stopped. Start AI Detector again, then click Check.", readyOn:d=>`Ready (${d})`,
+    analyzing:"Analyzing…", error:"Error", readingFile:"Reading file…", loadedFile:n=>`Loaded ${n}`,
+    cantRead:"Couldn't read file", humanPct:p=>`${p}% looks human-written`, off:"off",
+    nothing:"Nothing stands out. The writing already varies and stays specific.",
+    tipHover:(p,c,b)=>`AI ${p}%  ·  classifier ${c}%  ·  binoculars ${b}`, tryIt:s=>`Try: ${s}`,
+    langNames:{en:"English", ru:"Russian"},
+    unsupported:"This language isn't supported (only English and Russian). The result may be unreliable.",
+    paraMode:"For Russian, highlights mark whole paragraphs; single hidden AI sentences are only searched in English.",
+    cpuFast:"Long text on a computer without a supported graphics chip: checked paragraph by paragraph for speed, so single hidden AI sentences are not searched. The overall score is unaffected.",
+    stages:{starting:"Starting…", loading:"Loading models…", ready:"Ready", load_failed:"Failed to load models",
+            queued:"Queued", waiting_models:"Loading models, starts automatically…",
+            scanning_sentences:"Scanning sentences", scanning_document:"Scanning document", perplexity:"Perplexity analysis"},
+    verdicts:{very_likely_ai:"Very likely AI-generated", likely_lot_ai:"Likely contains a lot of AI-generated text",
+              some_ai:"Some passages look AI-generated", likely_human:"Likely human-written"},
+    errors:{too_short:"Paste at least ~30 words to get a meaningful result.",
+            no_calibration:"This language isn't set up in this version."},
+  },
+  ru: {
+    title:"AI Detector", tagline:"локально · бесплатно · без лимитов", check:"Проверить на ИИ", edit:"Изменить текст",
+    upload:"Загрузить .docx / .pdf / .txt", clear:"Очистить",
+    placeholder:"Вставьте текст любой длины или перетащите файл. Без ограничений. Русский и английский.",
+    ofText:"текста похоже на ИИ", breakdown:"Разбивка", aiGen:"Написано ИИ", mixedUnsure:"Смешано / неясно",
+    human:"Человек", lgAi:"ИИ", lgMixed:"Смешано", lgPhrase:"шаблонная фраза", lgHover:"Наведите для деталей",
+    tipsTitle:"Как сделать текст более живым", details:"Подробности", mLang:"Язык текста",
+    mDoc:"Вероятность ИИ для всего текста", mClf:"Оценка классификатора", mBino:"Оценка Binoculars (ниже = ИИ)",
+    mWords:"Слов", mSent:"Предложений", mTime:"Время",
+    note:"Всё работает на вашем компьютере. Оценки статистические, а не доказательство: простой, официальный или сильно отредактированный текст человека может получить высокий балл, а перефразированный текст ИИ — низкий. Короткие тексты (меньше ~150 слов) наименее надёжны.",
+    begin:"Вставьте текст, чтобы начать", counts:(w,c)=>`слов: ${w} · символов: ${c}`,
+    connecting:"Подключение…", noServer:"Сервер не запущен",
+    relaunch:"Проверка остановлена. Запустите AI Detector снова и нажмите «Проверить».", readyOn:d=>`Готово (${d})`,
+    analyzing:"Анализ…", error:"Ошибка", readingFile:"Чтение файла…", loadedFile:n=>`Загружено: ${n}`,
+    cantRead:"Не удалось прочитать файл", humanPct:p=>`${p}% похоже на текст человека`, off:"выкл.",
+    nothing:"Ничего не бросается в глаза. Текст разнообразный и конкретный.",
+    tipHover:(p,c,b)=>`ИИ ${p}%  ·  классификатор ${c}%  ·  binoculars ${b}`, tryIt:s=>`Попробуйте: ${s}`,
+    langNames:{en:"английский", ru:"русский"},
+    unsupported:"Этот язык не поддерживается (только русский и английский). Результат может быть неточным.",
+    paraMode:"Для русского текста выделяются целые абзацы; поиск отдельных скрытых предложений ИИ работает только для английского.",
+    cpuFast:"Длинный текст на компьютере без подходящей видеокарты: для скорости проверка идёт по абзацам, поиск отдельных скрытых предложений ИИ отключён. Общая оценка не меняется.",
+    stages:{starting:"Запуск…", loading:"Загрузка моделей…", ready:"Готово", load_failed:"Не удалось загрузить модели",
+            queued:"В очереди", waiting_models:"Загрузка моделей, проверка начнётся сама…",
+            scanning_sentences:"Проверка предложений", scanning_document:"Проверка документа", perplexity:"Анализ предсказуемости"},
+    verdicts:{very_likely_ai:"Скорее всего, написано ИИ", likely_lot_ai:"Вероятно, много текста от ИИ",
+              some_ai:"Некоторые фрагменты похожи на ИИ", likely_human:"Скорее всего, написано человеком"},
+    errors:{too_short:"Вставьте хотя бы ~30 слов, чтобы получить осмысленный результат.",
+            no_calibration:"Этот язык не настроен в этой версии."},
+  },
+};
+let lang = "en";
+try { lang = localStorage.getItem("aidet-lang") || ""; } catch {}
+if(!I18N[lang]) lang = (navigator.language || "en").toLowerCase().startsWith("ru") ? "ru" : "en";
+const T = () => I18N[lang];
+const stageText = k => T().stages[k] || k;
+const errText = m => T().errors[m] || m;
+
+function applyLang(){
+  $("html").lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = T()[el.dataset.i18n]; });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = T()[el.dataset.i18nPh]; });
+  $("lEn").classList.toggle("on", lang === "en"); $("lRu").classList.toggle("on", lang === "ru");
+  if(busy) $("verdict").textContent = T().analyzing;
+  else if(!last) $("verdict").textContent = T().begin;
+  counts(); showStatus();
+  if(last) render(last.text, last.r, last.secs, true);
+}
+function setLang(l){ lang = l; try { localStorage.setItem("aidet-lang", l); } catch {} applyLang(); }
+$("lEn").onclick = () => setLang("en"); $("lRu").onclick = () => setLang("ru");
+
+function counts(){
+  const t = ta.value, w = (t.match(/\S+/g)||[]).length;
+  $("count").textContent = T().counts(w.toLocaleString(), t.length.toLocaleString());
+  go.disabled = failed || busy || w < 1;  // clickable while loading: the check queues
+}
+ta.addEventListener("input", counts);
+
+function showStatus(){
+  const s = lastStatus;
+  if(!s){ $("stxt").textContent = T().connecting; return; }
+  if(s === "down"){ $("stxt").textContent = T().noServer; return; }
+  $("dot").className = "dot" + (s.ready ? " ready" : s.error ? " err" : "");
+  $("stxt").textContent = s.error ? s.error : s.ready ? T().readyOn(s.device) : stageText(s.stage);
+}
+async function poll(){
+  try{
+    const s = await (await fetch("/api/status")).json();
+    lastStatus = s; ready = s.ready; failed = !!s.error;
+    showStatus(); counts();
+    if(!s.ready && !s.error) setTimeout(poll, 1500);
+  }catch{ lastStatus = "down"; showStatus(); setTimeout(poll, 3000); }
+}
+poll();
+// tells the server the page is still open (on Windows it quits ~1 min after the page closes)
+setInterval(() => fetch("/api/ping", {method:"POST"}).catch(() => {}), 5000);
+// tab closed: the server stops ~1 min later unless the page comes back (reload pings again)
+addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/bye"); } catch {} });
+
+function setProgress(p){ $("prog").style.display = p==null ? "none" : "block"; $("prog").firstElementChild.style.width = (p||0)+"%"; }
+
+go.onclick = async () => {
+  const text = ta.value; if(!text.trim()) return;
+  busy = true; counts(); const t0 = performance.now();
+  $("verdict").textContent = T().analyzing; $("vsub").textContent = ""; $("warn").hidden = true; setProgress(2);
+  const stageW = {scanning_sentences:[0,45], scanning_document:[45,55], perplexity:[55,100]};
+  try{
+    const r = await (await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text, lang})})).json();
+    if(r.error) throw new Error(r.error);
+    let job;
+    while(true){
+      job = await (await fetch("/api/job/"+r.job)).json();
+      if(job.finished) break;
+      const [a,b] = stageW[job.stage] || [0,5];
+      setProgress(a + (b-a) * (job.done/Math.max(job.total,1)));
+      $("vsub").textContent = job.stage in stageW ? `${stageText(job.stage)} ${job.done}/${job.total}` : stageText(job.stage);
+      await new Promise(res => setTimeout(res, 300));
+    }
+    const res = job.result;
+    if(res.error) throw new Error(res.error);
+    render(text.replace(/\r\n/g,"\n"), res, (performance.now()-t0)/1000);
+  }catch(e){
+    $("verdict").textContent = T().error;
+    // fetch failing outright = the checker stopped (e.g. closed while the page slept)
+    $("vsub").textContent = e instanceof TypeError ? T().relaunch : errText(e.message);
+    if(e instanceof TypeError){ lastStatus = "down"; $("dot").className = "dot err"; showStatus(); }
+  }
+  busy = false; setProgress(null); counts();
+};
+
+function esc(s){ return s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+
+function render(text, r, secs, again){
+  last = {text, r, secs};
+  // span offsets are Python str indices (code points); index by code point too
+  const cp = Array.from(text);
+  const sl = (a,b) => cp.slice(a,b).join("");
+  const fb = (r.feedback_by_lang && r.feedback_by_lang[lang]) || r.feedback || {};
+  const phrases = fb.phrases || [];
+  const attr = s => esc(s).replace(/"/g, "&quot;");
+  // sentence text with stock phrases inside it wrapped in <mark>
+  const inner = (a, b) => {
+    let out = "", p = a;
+    for(const ph of phrases){
+      const x = Math.max(ph.start, a), y = Math.min(ph.end, b);
+      if(y <= x || x < p) continue;
+      out += esc(sl(p, x)) + `<mark class="ph" data-sug="${attr(ph.suggestion)}">${esc(sl(x, y))}</mark>`;
+      p = y;
+    }
+    return out + esc(sl(p, b));
+  };
+  let html = "", pos = 0;
+  for(const s of r.spans){
+    html += esc(sl(pos, s.start));
+    html += `<span class="s ${s.label}" data-p="${s.prob}" data-c="${s.clf ?? "–"}" data-b="${s.bino ?? "–"}">${inner(s.start, s.end)}</span>`;
+    pos = s.end;
+  }
+  html += esc(sl(pos));
+  report.innerHTML = html;
+
+  const tips = fb.tips || [];
+  $("tipsCard").hidden = false;
+  $("tips").innerHTML = tips.length
+    ? tips.map(t => `<div class="tip-item"><i class="sev-${t.severity}"></i><b>${esc(t.title)}</b><p>${esc(t.detail)}</p></div>`).join("")
+    : `<div class="tips-empty">${esc(T().nothing)}</div>`;
+  if(!again){ ta.style.display = "none"; report.style.display = "block"; $("edit").style.display = ""; }
+
+  const pct = r.ai_percent;
+  $("pct").textContent = pct + "%";
+  const col = pct >= 50 ? "var(--ai)" : pct >= 20 ? "var(--mix)" : "var(--ok)";
+  $("arc").setAttribute("stroke", col); $("arc").setAttribute("opacity", pct > 0 ? "1" : "0");
+  $("arc").setAttribute("stroke-dasharray", `${(pct/100)*490} 490`);
+  $("verdict").textContent = T().verdicts[r.verdict] || r.verdict;
+  $("vsub").textContent = T().humanPct(r.human_percent);
+  const warns = [];
+  if(r.language_supported === false) warns.push(T().unsupported);
+  if(r.sentence_mode === "paragraph" && r.language === "ru") warns.push(T().paraMode);
+  if(r.cpu_fast) warns.push(T().cpuFast);
+  $("warn").textContent = warns.join(" "); $("warn").hidden = !warns.length;
+
+  const w = {ai:0, mixed:0, human:0};
+  r.spans.forEach(s => { w[s.label] += (sl(s.start,s.end).match(/[\p{L}\p{N}_]+/gu)||[]).length; });
+  const tot = Math.max(1, w.ai + w.mixed + w.human);
+  [["Ai","ai"],["Mix","mixed"],["Hum","human"]].forEach(([k,l]) => {
+    const p = Math.round(100*w[l]/tot); $("b"+k).style.width = p+"%"; $("n"+k).textContent = p+"%";
+  });
+  $("mLang").textContent = T().langNames[r.language] || r.language || "–";
+  $("mDoc").textContent = r.doc_probability + "%";
+  $("mClf").textContent = r.signals.classifier + "%";
+  $("mBino").textContent = r.signals.binoculars ?? T().off;
+  $("mWords").textContent = r.words.toLocaleString();
+  $("mSent").textContent = r.sentences.toLocaleString();
+  $("mTime").textContent = secs.toFixed(1) + " s";
+}
+
+$("edit").onclick = () => { report.style.display = "none"; ta.style.display = "block"; $("edit").style.display = "none"; ta.focus(); };
+$("clear").onclick = () => { ta.value = ""; last = null; $("edit").onclick(); counts(); };
+
+report.addEventListener("mousemove", e => {
+  const s = e.target.closest("span.s"), ph = e.target.closest("mark.ph"), tip = $("tip");
+  if(!s){ tip.style.display = "none"; return; }
+  tip.textContent = ph ? T().tryIt(ph.dataset.sug) : T().tipHover(s.dataset.p, s.dataset.c, s.dataset.b);
+  tip.style.display = "block"; tip.style.left = (e.clientX+12)+"px"; tip.style.top = (e.clientY+14)+"px";
+});
+report.addEventListener("mouseleave", () => $("tip").style.display = "none");
+
+async function loadFile(f){
+  $("verdict").textContent = T().readingFile; $("vsub").textContent = "";
+  try{
+    const r = await (await fetch("/api/extract",{method:"POST",headers:{"X-Filename":encodeURIComponent(f.name)},body:await f.arrayBuffer()})).json();
+    if(r.error) throw new Error(r.error);
+    ta.value = r.text; last = null; $("edit").onclick(); counts(); $("verdict").textContent = T().loadedFile(f.name);
+  }catch(e){ $("verdict").textContent = T().cantRead; $("vsub").textContent = e.message; }
+}
+$("file").onchange = e => { if(e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ""; };
+// a file dropped anywhere else must not navigate the window away
+["dragover","drop"].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
+const card = $("editorCard");
+card.addEventListener("dragover", e => { e.preventDefault(); card.classList.add("drop"); });
+card.addEventListener("dragleave", () => card.classList.remove("drop"));
+card.addEventListener("drop", e => { e.preventDefault(); card.classList.remove("drop"); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+applyLang();
+</script>
+</body>
+</html>

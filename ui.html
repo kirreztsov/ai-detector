@@ -224,7 +224,7 @@ function applyLang(){
   document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = T()[el.dataset.i18nPh]; });
   $("lEn").classList.toggle("on", lang === "en"); $("lRu").classList.toggle("on", lang === "ru");
   if(busy) $("verdict").textContent = T().analyzing;
-  else if(!last) $("verdict").textContent = T().begin;
+  else if(!last) $("verdict").textContent = ta.value.trim() ? T().check : T().begin;
   counts(); showStatus();
   if(last) render(last.text, last.r, last.secs, true);
 }
@@ -236,7 +236,26 @@ function counts(){
   $("count").textContent = T().counts(w.toLocaleString(), t.length.toLocaleString());
   go.disabled = failed || busy || w < 1;  // clickable while loading: the check queues
 }
-ta.addEventListener("input", counts);
+// An older analysis or file read may finish after the editor has changed.
+let revision = 0;
+function resetResults(){
+  revision++;
+  busy = false;
+  last = null;
+  setProgress(null);
+  report.replaceChildren();
+  $("tips").replaceChildren();
+  $("tipsCard").hidden = $("warn").hidden = true;
+  $("warn").textContent = $("vsub").textContent = "";
+  $("verdict").textContent = ta.value.trim() ? T().check : T().begin;
+  $("arc").setAttribute("opacity", "0");
+  $("arc").setAttribute("stroke-dasharray", "0 490");
+  for(const id of ["pct","nAi","nMix","nHum","mLang","mDoc","mClf","mBino","mWords","mSent","mTime"])
+    $(id).textContent = "–";
+  for(const id of ["bAi","bMix","bHum"]) $(id).style.width = "0%";
+  counts();
+}
+ta.addEventListener("input", resetResults);
 
 function showStatus(){
   const s = lastStatus;
@@ -263,15 +282,20 @@ function setProgress(p){ $("prog").style.display = p==null ? "none" : "block"; $
 
 go.onclick = async () => {
   const text = ta.value; if(!text.trim()) return;
+  resetResults();
+  const request = revision;
   busy = true; counts(); const t0 = performance.now();
   $("verdict").textContent = T().analyzing; $("vsub").textContent = ""; $("warn").hidden = true; setProgress(2);
   const stageW = {scanning_sentences:[0,45], scanning_document:[45,55], perplexity:[55,100]};
   try{
     const r = await (await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text, lang})})).json();
+    if(request !== revision) return;
     if(r.error) throw new Error(r.error);
     let job;
     while(true){
+      if(request !== revision) return;
       job = await (await fetch("/api/job/"+r.job)).json();
+      if(request !== revision) return;
       if(job.finished) break;
       const [a,b] = stageW[job.stage] || [0,5];
       setProgress(a + (b-a) * (job.done/Math.max(job.total,1)));
@@ -282,6 +306,7 @@ go.onclick = async () => {
     if(res.error) throw new Error(res.error);
     render(text.replace(/\r\n/g,"\n"), res, (performance.now()-t0)/1000);
   }catch(e){
+    if(request !== revision) return;
     $("verdict").textContent = T().error;
     // fetch failing outright = the checker stopped (e.g. closed while the page slept)
     $("vsub").textContent = e instanceof TypeError ? T().relaunch : errText(e.message);
@@ -356,7 +381,7 @@ function render(text, r, secs, again){
 }
 
 $("edit").onclick = () => { report.style.display = "none"; ta.style.display = "block"; $("edit").style.display = "none"; ta.focus(); };
-$("clear").onclick = () => { ta.value = ""; last = null; $("edit").onclick(); counts(); };
+$("clear").onclick = () => { ta.value = ""; resetResults(); $("edit").onclick(); };
 
 report.addEventListener("mousemove", e => {
   const s = e.target.closest("span.s"), ph = e.target.closest("mark.ph"), tip = $("tip");
@@ -367,12 +392,15 @@ report.addEventListener("mousemove", e => {
 report.addEventListener("mouseleave", () => $("tip").style.display = "none");
 
 async function loadFile(f){
+  const request = ++revision;
+  busy = false; setProgress(null); counts();
   $("verdict").textContent = T().readingFile; $("vsub").textContent = "";
   try{
     const r = await (await fetch("/api/extract",{method:"POST",headers:{"X-Filename":encodeURIComponent(f.name)},body:await f.arrayBuffer()})).json();
+    if(request !== revision) return;
     if(r.error) throw new Error(r.error);
-    ta.value = r.text; last = null; $("edit").onclick(); counts(); $("verdict").textContent = T().loadedFile(f.name);
-  }catch(e){ $("verdict").textContent = T().cantRead; $("vsub").textContent = e.message; }
+    ta.value = r.text; resetResults(); $("edit").onclick(); $("verdict").textContent = T().loadedFile(f.name);
+  }catch(e){ if(request !== revision) return; $("verdict").textContent = T().cantRead; $("vsub").textContent = e.message; }
 }
 $("file").onchange = e => { if(e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ""; };
 // a file dropped anywhere else must not navigate the window away
